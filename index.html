@@ -1,175 +1,100 @@
-const $ = selector => document.querySelector(selector);
-const $$ = selector => [...document.querySelectorAll(selector)];
-let config = { domain: 'demonmail.com' };
-let currentUser = null;
-let currentFolder = 'inbox';
-let messages = [];
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DemonMail</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="embers" aria-hidden="true"></div>
+  <main>
+    <section id="authView" class="auth-shell">
+      <div class="brand-panel">
+        <div class="logo">鬼</div>
+        <p class="eyebrow">PRIVATE • FAST • YOUR DOMAIN</p>
+        <h1>Demon<span>Mail</span></h1>
+        <p class="lead">A real custom-domain mailbox interface built for Render, PostgreSQL, and secure provider delivery.</p>
+        <div class="feature-grid">
+          <div><b>∞</b><span>Persistent accounts</span></div>
+          <div><b>↗</b><span>External delivery</span></div>
+          <div><b>⚡</b><span>Live inbound webhooks</span></div>
+        </div>
+      </div>
 
-async function api(url, options = {}) {
-  const response = await fetch(url, {
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-    ...options
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Request failed');
-  return data;
-}
+      <div class="auth-card glass">
+        <div class="tabs">
+          <button class="tab active" data-auth="login">Login</button>
+          <button class="tab" data-auth="register">Create account</button>
+        </div>
 
-function setStatus(element, text, ok = false) {
-  element.textContent = text;
-  element.style.color = ok ? '#86f7b0' : '#ff8a91';
-}
+        <form id="loginForm" class="auth-form">
+          <label>Email or username<input name="username" autocomplete="username" required placeholder="tanjiro@demonmail.com"></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" required placeholder="••••••••••"></label>
+          <button class="primary" type="submit">Enter DemonMail</button>
+        </form>
 
-async function init() {
-  config = await api('/api/config');
-  $('#domainLabel').textContent = `@${config.domain}`;
-  try {
-    const { user } = await api('/api/me');
-    showMailbox(user);
-  } catch {
-    showAuth();
-  }
-}
+        <form id="registerForm" class="auth-form hidden">
+          <label>Display name<input name="displayName" maxlength="80" required placeholder="Tanjiro"></label>
+          <label>Your DemonMail address
+            <div class="email-field"><input name="username" minlength="3" maxlength="30" required placeholder="tanjiro"><span id="domainLabel">@demonmail.com</span></div>
+          </label>
+          <label>Recovery email (optional)<input name="recoveryEmail" type="email" placeholder="you@gmail.com"></label>
+          <label>Password<input name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required placeholder="At least 10 characters"></label>
+          <button class="primary" type="submit">Create permanent account</button>
+        </form>
+        <p id="authStatus" class="status"></p>
+      </div>
+    </section>
 
-function showAuth() {
-  $('#authView').classList.remove('hidden');
-  $('#mailView').classList.add('hidden');
-}
+    <section id="mailView" class="mail-app hidden">
+      <aside class="sidebar glass">
+        <div class="mini-brand"><div class="logo small">鬼</div><strong>DemonMail</strong></div>
+        <button id="composeBtn" class="primary compose">＋ Compose</button>
+        <nav>
+          <button class="nav-item active" data-folder="inbox">Inbox <span id="unreadBadge"></span></button>
+          <button class="nav-item" data-folder="sent">Sent</button>
+        </nav>
+        <div class="account-card">
+          <div class="avatar" id="avatar">D</div>
+          <div><b id="displayName">User</b><small id="emailAddress"></small></div>
+        </div>
+        <button id="logoutBtn" class="ghost">Log out</button>
+      </aside>
 
-async function showMailbox(user) {
-  currentUser = user;
-  $('#authView').classList.add('hidden');
-  $('#mailView').classList.remove('hidden');
-  $('#displayName').textContent = user.displayName;
-  $('#emailAddress').textContent = user.email;
-  $('#avatar').textContent = user.displayName.charAt(0).toUpperCase();
-  await loadMessages();
-}
+      <section class="workspace glass">
+        <header class="topbar">
+          <div><p class="eyebrow" id="folderEyebrow">DEMONMAIL</p><h2 id="folderTitle">Inbox</h2></div>
+          <button id="refreshBtn" class="icon-btn" title="Refresh">↻</button>
+        </header>
+        <div id="messageList" class="message-list"></div>
+        <div id="emptyState" class="empty hidden"><div>✉</div><h3>No messages yet</h3><p>Incoming email will appear here after your domain and webhook are connected.</p></div>
+      </section>
 
-$$('.tab').forEach(button => button.addEventListener('click', () => {
-  $$('.tab').forEach(tab => tab.classList.remove('active'));
-  button.classList.add('active');
-  const register = button.dataset.auth === 'register';
-  $('#registerForm').classList.toggle('hidden', !register);
-  $('#loginForm').classList.toggle('hidden', register);
-  $('#authStatus').textContent = '';
-}));
+      <section id="reader" class="reader glass hidden">
+        <button id="closeReader" class="icon-btn">×</button>
+        <p class="eyebrow">MESSAGE</p>
+        <h2 id="readSubject"></h2>
+        <div class="message-meta"><b id="readFrom"></b><span id="readDate"></span></div>
+        <p id="readTo" class="to-line"></p>
+        <div id="readBody" class="message-body"></div>
+      </section>
+    </section>
+  </main>
 
-$('#registerForm').addEventListener('submit', async event => {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  setStatus($('#authStatus'), 'Creating account...');
-  try {
-    const { user } = await api('/api/register', {
-      method: 'POST',
-      body: JSON.stringify(Object.fromEntries(form))
-    });
-    await showMailbox(user);
-  } catch (error) {
-    setStatus($('#authStatus'), error.message);
-  }
-});
+  <dialog id="composeDialog">
+    <form id="composeForm" class="compose-form">
+      <div class="dialog-head"><div><p class="eyebrow">NEW MESSAGE</p><h2>Compose</h2></div><button type="button" id="closeCompose" class="icon-btn">×</button></div>
+      <label>To<input name="to" type="email" required placeholder="friend@gmail.com"></label>
+      <label>Subject<input name="subject" maxlength="500" placeholder="Subject"></label>
+      <label>Message<textarea name="text" required placeholder="Write your message..."></textarea></label>
+      <div class="send-row"><span id="sendStatus" class="status"></span><button class="primary" type="submit">Send email ↗</button></div>
+    </form>
+  </dialog>
 
-$('#loginForm').addEventListener('submit', async event => {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  setStatus($('#authStatus'), 'Logging in...');
-  try {
-    const { user } = await api('/api/login', {
-      method: 'POST',
-      body: JSON.stringify(Object.fromEntries(form))
-    });
-    await showMailbox(user);
-  } catch (error) {
-    setStatus($('#authStatus'), error.message);
-  }
-});
-
-$('#logoutBtn').addEventListener('click', async () => {
-  await api('/api/logout', { method: 'POST' });
-  location.reload();
-});
-
-$$('.nav-item').forEach(button => button.addEventListener('click', async () => {
-  $$('.nav-item').forEach(item => item.classList.remove('active'));
-  button.classList.add('active');
-  currentFolder = button.dataset.folder;
-  $('#folderTitle').textContent = currentFolder === 'inbox' ? 'Inbox' : 'Sent';
-  $('#reader').classList.add('hidden');
-  await loadMessages();
-}));
-
-async function loadMessages() {
-  const result = await api(`/api/messages?folder=${currentFolder}`);
-  messages = result.messages;
-  renderMessages();
-}
-
-function renderMessages() {
-  const list = $('#messageList');
-  list.innerHTML = '';
-  $('#emptyState').classList.toggle('hidden', messages.length > 0);
-  const unread = messages.filter(message => !message.is_read && message.direction === 'inbound').length;
-  $('#unreadBadge').textContent = currentFolder === 'inbox' && unread ? unread : '';
-
-  for (const message of messages) {
-    const card = document.createElement('article');
-    card.className = `message ${!message.is_read ? 'unread' : ''}`;
-    const person = message.direction === 'inbound' ? message.sender : message.recipient;
-    card.innerHTML = `
-      <div class="message-row"><b>${escapeHtml(person)}</b><time>${formatDate(message.received_at)}</time></div>
-      <h3>${escapeHtml(message.subject || '(no subject)')}</h3>
-      <p>${escapeHtml(message.text_body || 'HTML email')}</p>`;
-    card.addEventListener('click', () => openMessage(message));
-    list.appendChild(card);
-  }
-}
-
-async function openMessage(message) {
-  $('#readSubject').textContent = message.subject || '(no subject)';
-  $('#readFrom').textContent = message.direction === 'inbound' ? `From: ${message.sender}` : `To: ${message.recipient}`;
-  $('#readDate').textContent = new Date(message.received_at).toLocaleString();
-  $('#readTo').textContent = message.direction === 'inbound' ? `To: ${message.recipient}` : `From: ${message.sender}`;
-  $('#readBody').textContent = message.text_body || 'This message contains HTML that is not displayed for safety.';
-  $('#reader').classList.remove('hidden');
-  if (!message.is_read && message.direction === 'inbound') {
-    await api(`/api/messages/${message.id}/read`, { method: 'PATCH' });
-    message.is_read = true;
-    renderMessages();
-  }
-}
-
-$('#closeReader').addEventListener('click', () => $('#reader').classList.add('hidden'));
-$('#refreshBtn').addEventListener('click', loadMessages);
-$('#composeBtn').addEventListener('click', () => $('#composeDialog').showModal());
-$('#closeCompose').addEventListener('click', () => $('#composeDialog').close());
-
-$('#composeForm').addEventListener('submit', async event => {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  setStatus($('#sendStatus'), 'Sending...');
-  try {
-    await api('/api/send', { method: 'POST', body: JSON.stringify(Object.fromEntries(form)) });
-    setStatus($('#sendStatus'), 'Sent!', true);
-    event.currentTarget.reset();
-    setTimeout(() => $('#composeDialog').close(), 500);
-    if (currentFolder === 'sent') await loadMessages();
-  } catch (error) {
-    setStatus($('#sendStatus'), error.message);
-  }
-});
-
-function formatDate(value) {
-  const date = new Date(value);
-  const today = new Date();
-  return date.toDateString() === today.toDateString()
-    ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    : date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-}
-
-function escapeHtml(value) {
-  return String(value).replace(/[&<>'"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
-}
-
-init().catch(error => setStatus($('#authStatus'), error.message));
+  <script src="app.js"></script>
+</body>
+</html>
