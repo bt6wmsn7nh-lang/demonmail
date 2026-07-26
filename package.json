@@ -1,6 +1,44 @@
-DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE
-SESSION_SECRET=replace-with-a-long-random-secret
-MAIL_DOMAIN=demonmail.com
-RESEND_API_KEY=re_xxxxxxxxx
-RESEND_WEBHOOK_SECRET=whsec_xxxxxxxxx
-NODE_ENV=production
+{
+  "name": "demonmail",
+  "version": "1.0.0",
+  "description": "DemonMail - Custom email service",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "keywords": [
+    "email",
+    "mail",
+    "demonmail",
+    "express"
+  ],
+  "author": "",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "connect-pg-simple": "^10.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "ejs": "^3.1.10",
+    "express": "^4.21.2",
+    "express-session": "^1.18.1",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.2",
+    "nodemailer": "^7.0.5",
+    "passport": "^0.7.0",
+    "passport-local": "^1.0.0",
+    "pg": "^8.16.3",
+    "resend": "^4.7.0",
+    "socket.io": "^4.8.1",
+    "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  }
+}
