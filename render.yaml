@@ -1,0 +1,71 @@
+# DemonMail — Render-ready custom email starter
+
+This project gives you:
+
+- Permanent accounts stored in PostgreSQL
+- Login from another browser/device
+- Unique `username@demonmail.com` addresses
+- Inbox and Sent folders
+- Internal DemonMail-to-DemonMail delivery
+- External sending to Gmail, Outlook, and other valid addresses through Resend
+- Incoming mail through a verified Resend webhook
+- Hashed passwords, database-backed sessions, rate limiting, and secure cookies
+
+## Important reality check
+
+The code alone cannot create working public `@demonmail.com` addresses. You must own or control `demonmail.com` (or change `MAIL_DOMAIN` to a domain you own), then configure its DNS. Also, no email service can guarantee acceptance by Epic Games, Sony, Microsoft, or every website; those companies can block custom or low-reputation domains.
+
+## Deploy on Render
+
+1. Put these files in a GitHub repository.
+2. In Render, choose **New → Blueprint** and select the repository. `render.yaml` creates the web service and PostgreSQL database.
+3. Set the secret environment values:
+   - `RESEND_API_KEY`
+   - `RESEND_WEBHOOK_SECRET`
+4. Keep `MAIL_DOMAIN=demonmail.com`, or replace it with a domain you own.
+5. Deploy. The server binds automatically to Render's `PORT`.
+
+## Configure sending in Resend
+
+1. Add your owned domain in Resend.
+2. Add every SPF and DKIM DNS record Resend shows.
+3. Add a DMARC record after SPF/DKIM are working.
+4. Use the same domain in `MAIL_DOMAIN`.
+
+## Configure receiving in Resend
+
+1. Add the domain as a custom receiving domain in Resend.
+2. Add the MX record Resend gives you. Do not guess the MX value; use the current value in your Resend dashboard.
+3. Create a webhook with this URL:
+
+   `https://YOUR-RENDER-SERVICE.onrender.com/webhooks/resend`
+
+4. Subscribe the webhook to `email.received`.
+5. Copy its signing secret into `RESEND_WEBHOOK_SECRET` on Render.
+
+## Website domain
+
+Your mailbox website can remain on `your-service.onrender.com`, or you can connect a web subdomain such as `mail.demonmail.com` in Render. The website DNS and email MX DNS serve different purposes.
+
+## Local development
+
+```bash
+cp .env.example .env
+npm install
+npm start
+```
+
+You need a PostgreSQL database. External mail will remain disabled until the Resend environment variables are present.
+
+## Production upgrades recommended before public launch
+
+- Email verification and secure password-reset tokens
+- Admin moderation and abuse controls
+- Per-user sending limits and account approval
+- Attachment scanning and storage
+- Spam filtering and bounce/complaint handling
+- Privacy policy, terms, abuse contact, and data-retention rules
+- Domain reputation monitoring
+- Backups and a paid database plan for a serious service
+
+Do not market this as anonymous or use it for spam, impersonation, or avoiding platform rules.

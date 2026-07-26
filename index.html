@@ -1,0 +1,175 @@
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
+let config = { domain: 'demonmail.com' };
+let currentUser = null;
+let currentFolder = 'inbox';
+let messages = [];
+
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+function setStatus(element, text, ok = false) {
+  element.textContent = text;
+  element.style.color = ok ? '#86f7b0' : '#ff8a91';
+}
+
+async function init() {
+  config = await api('/api/config');
+  $('#domainLabel').textContent = `@${config.domain}`;
+  try {
+    const { user } = await api('/api/me');
+    showMailbox(user);
+  } catch {
+    showAuth();
+  }
+}
+
+function showAuth() {
+  $('#authView').classList.remove('hidden');
+  $('#mailView').classList.add('hidden');
+}
+
+async function showMailbox(user) {
+  currentUser = user;
+  $('#authView').classList.add('hidden');
+  $('#mailView').classList.remove('hidden');
+  $('#displayName').textContent = user.displayName;
+  $('#emailAddress').textContent = user.email;
+  $('#avatar').textContent = user.displayName.charAt(0).toUpperCase();
+  await loadMessages();
+}
+
+$$('.tab').forEach(button => button.addEventListener('click', () => {
+  $$('.tab').forEach(tab => tab.classList.remove('active'));
+  button.classList.add('active');
+  const register = button.dataset.auth === 'register';
+  $('#registerForm').classList.toggle('hidden', !register);
+  $('#loginForm').classList.toggle('hidden', register);
+  $('#authStatus').textContent = '';
+}));
+
+$('#registerForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  setStatus($('#authStatus'), 'Creating account...');
+  try {
+    const { user } = await api('/api/register', {
+      method: 'POST',
+      body: JSON.stringify(Object.fromEntries(form))
+    });
+    await showMailbox(user);
+  } catch (error) {
+    setStatus($('#authStatus'), error.message);
+  }
+});
+
+$('#loginForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  setStatus($('#authStatus'), 'Logging in...');
+  try {
+    const { user } = await api('/api/login', {
+      method: 'POST',
+      body: JSON.stringify(Object.fromEntries(form))
+    });
+    await showMailbox(user);
+  } catch (error) {
+    setStatus($('#authStatus'), error.message);
+  }
+});
+
+$('#logoutBtn').addEventListener('click', async () => {
+  await api('/api/logout', { method: 'POST' });
+  location.reload();
+});
+
+$$('.nav-item').forEach(button => button.addEventListener('click', async () => {
+  $$('.nav-item').forEach(item => item.classList.remove('active'));
+  button.classList.add('active');
+  currentFolder = button.dataset.folder;
+  $('#folderTitle').textContent = currentFolder === 'inbox' ? 'Inbox' : 'Sent';
+  $('#reader').classList.add('hidden');
+  await loadMessages();
+}));
+
+async function loadMessages() {
+  const result = await api(`/api/messages?folder=${currentFolder}`);
+  messages = result.messages;
+  renderMessages();
+}
+
+function renderMessages() {
+  const list = $('#messageList');
+  list.innerHTML = '';
+  $('#emptyState').classList.toggle('hidden', messages.length > 0);
+  const unread = messages.filter(message => !message.is_read && message.direction === 'inbound').length;
+  $('#unreadBadge').textContent = currentFolder === 'inbox' && unread ? unread : '';
+
+  for (const message of messages) {
+    const card = document.createElement('article');
+    card.className = `message ${!message.is_read ? 'unread' : ''}`;
+    const person = message.direction === 'inbound' ? message.sender : message.recipient;
+    card.innerHTML = `
+      <div class="message-row"><b>${escapeHtml(person)}</b><time>${formatDate(message.received_at)}</time></div>
+      <h3>${escapeHtml(message.subject || '(no subject)')}</h3>
+      <p>${escapeHtml(message.text_body || 'HTML email')}</p>`;
+    card.addEventListener('click', () => openMessage(message));
+    list.appendChild(card);
+  }
+}
+
+async function openMessage(message) {
+  $('#readSubject').textContent = message.subject || '(no subject)';
+  $('#readFrom').textContent = message.direction === 'inbound' ? `From: ${message.sender}` : `To: ${message.recipient}`;
+  $('#readDate').textContent = new Date(message.received_at).toLocaleString();
+  $('#readTo').textContent = message.direction === 'inbound' ? `To: ${message.recipient}` : `From: ${message.sender}`;
+  $('#readBody').textContent = message.text_body || 'This message contains HTML that is not displayed for safety.';
+  $('#reader').classList.remove('hidden');
+  if (!message.is_read && message.direction === 'inbound') {
+    await api(`/api/messages/${message.id}/read`, { method: 'PATCH' });
+    message.is_read = true;
+    renderMessages();
+  }
+}
+
+$('#closeReader').addEventListener('click', () => $('#reader').classList.add('hidden'));
+$('#refreshBtn').addEventListener('click', loadMessages);
+$('#composeBtn').addEventListener('click', () => $('#composeDialog').showModal());
+$('#closeCompose').addEventListener('click', () => $('#composeDialog').close());
+
+$('#composeForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = new FormData(event.currentTarget);
+  setStatus($('#sendStatus'), 'Sending...');
+  try {
+    await api('/api/send', { method: 'POST', body: JSON.stringify(Object.fromEntries(form)) });
+    setStatus($('#sendStatus'), 'Sent!', true);
+    event.currentTarget.reset();
+    setTimeout(() => $('#composeDialog').close(), 500);
+    if (currentFolder === 'sent') await loadMessages();
+  } catch (error) {
+    setStatus($('#sendStatus'), error.message);
+  }
+});
+
+function formatDate(value) {
+  const date = new Date(value);
+  const today = new Date();
+  return date.toDateString() === today.toDateString()
+    ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+    : date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>'"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
+}
+
+init().catch(error => setStatus($('#authStatus'), error.message));
